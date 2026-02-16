@@ -24,10 +24,10 @@ public static class Program
             return 1;
         }
 
-        // Collect carte blanche tab names from remaining arguments
-        var carteBlancheTabs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // Collect tab names to examine for differences from remaining arguments
+        var diffTabs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for (var i = 4; i < args.Length; i++)
-            carteBlancheTabs.Add(args[i]);
+            diffTabs.Add(args[i]);
 
         // Validate input files exist
         if (!File.Exists(sourcePath))
@@ -52,7 +52,7 @@ public static class Program
 
         try
         {
-            ProcessWorkbooks(sourcePath, comparisonPath, outputPath, startingRow, carteBlancheTabs);
+            ProcessWorkbooks(sourcePath, comparisonPath, outputPath, startingRow, diffTabs);
         }
         catch (Exception ex)
         {
@@ -71,7 +71,7 @@ public static class Program
         string comparisonPath,
         string outputPath,
         int startingRow,
-        HashSet<string> carteBlancheTabs)
+        HashSet<string> diffTabs)
     {
         using var sourceWb = new XLWorkbook(sourcePath);
         using var comparisonWb = new XLWorkbook(comparisonPath);
@@ -81,8 +81,10 @@ public static class Program
         Console.WriteLine($"Comparison file: {comparisonPath}");
         Console.WriteLine($"Starting row:    {startingRow}");
 
-        if (carteBlancheTabs.Count > 0)
-            Console.WriteLine($"Carte blanche tabs: {string.Join(", ", carteBlancheTabs)}");
+        if (diffTabs.Count > 0)
+            Console.WriteLine($"Diff tabs: {string.Join(", ", diffTabs)}");
+        else
+            Console.WriteLine("No diff tabs specified — all tabs will be copied carte blanche.");
 
         Console.WriteLine();
 
@@ -91,14 +93,7 @@ public static class Program
         {
             var sheetName = compSheet.Name;
 
-            if (carteBlancheTabs.Contains(sheetName))
-            {
-                // Copy the entire tab from the comparison document
-                Console.WriteLine($"[{sheetName}] Copying carte blanche from comparison...");
-                CopyEntireSheet(compSheet, outputWb);
-                Console.WriteLine($"[{sheetName}] Copied completely.");
-            }
-            else
+            if (diffTabs.Contains(sheetName))
             {
                 // Differential comparison
                 Console.WriteLine($"[{sheetName}] Performing differential comparison...");
@@ -110,13 +105,20 @@ public static class Program
 
                 ProcessDifferentialSheet(compSheet, sourceSheet, outputWb, startingRow, sheetName);
             }
+            else
+            {
+                // Copy the entire tab from the comparison document
+                Console.WriteLine($"[{sheetName}] Copying carte blanche from comparison...");
+                CopyEntireSheet(compSheet, outputWb);
+                Console.WriteLine($"[{sheetName}] Copied completely.");
+            }
         }
 
-        // Warn about carte blanche tabs that weren't found in the comparison workbook
-        foreach (var tabName in carteBlancheTabs)
+        // Warn about diff tabs that weren't found in the comparison workbook
+        foreach (var tabName in diffTabs)
         {
             if (!comparisonWb.Worksheets.TryGetWorksheet(tabName, out _))
-                Console.WriteLine($"Warning: Carte blanche tab '{tabName}' not found in comparison document.");
+                Console.WriteLine($"Warning: Diff tab '{tabName}' not found in comparison document.");
         }
 
         outputWb.SaveAs(outputPath);
@@ -297,16 +299,15 @@ public static class Program
         Console.WriteLine("  comparison   Path to the comparison Excel document (.xlsx)");
         Console.WriteLine("  output       Path for the output Excel document to create (.xlsx)");
         Console.WriteLine("  startRow     Row number (1-based) to begin analysis");
-        Console.WriteLine("  tab1, tab2   Optional tab names to copy carte blanche from comparison");
+        Console.WriteLine("  tab1, tab2   Optional tab names to examine for differences");
         Console.WriteLine();
         Console.WriteLine("Examples:");
-        Console.WriteLine("  ExcelDiffMaker \"source.xlsx\" \"comparison.xlsx\" \"output.xlsx\" 5");
-        Console.WriteLine("  ExcelDiffMaker \"source.xlsx\" \"comp.xlsx\" \"out.xlsx\" 5 \"Summary\" \"Metadata\"");
+        Console.WriteLine("  ExcelDiffMaker \"source.xlsx\" \"comparison.xlsx\" \"output.xlsx\" 5 \"Data\"");
+        Console.WriteLine("  ExcelDiffMaker \"source.xlsx\" \"comp.xlsx\" \"out.xlsx\" 5 \"Data\" \"Records\"");
         Console.WriteLine();
         Console.WriteLine("Description:");
-        Console.WriteLine("  Compares each worksheet in the comparison document against the source.");
-        Console.WriteLine("  Rows from the comparison that do not exist in the source are written to");
-        Console.WriteLine("  the output. Tabs listed after the start row are copied in their entirety");
-        Console.WriteLine("  from the comparison document without comparison.");
+        Console.WriteLine("  Tabs listed after the start row are compared against the source; only rows");
+        Console.WriteLine("  from the comparison that do not exist in the source are written to the output.");
+        Console.WriteLine("  All other tabs are copied carte blanche from the comparison document.");
     }
 }
