@@ -1,0 +1,147 @@
+# Every push: build, then publish ExcelDiffMaker as a self-contained single-file console program for Windows, Linux
+# and macOS (it is plain .NET and ClosedXML, with no platform-specific code). The builds are attached to the
+# workflow run; pushes to main also refresh the "latest" pre-release, and a v* tag (e.g. v0.1.0) makes a release.
+name: Build
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# A newer push to the same branch cancels an older run still in progress, so the rolling "latest"
+# release can never be overwritten by an older build that finished later.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04  # pinned: ubuntu-latest moves to 26 on 2026-10-19
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.401' # pinned: 10.0.403 won't download (HTTP 409 from Microsoft, 2026-10-25)
+      - name: Build
+        run: dotnet build ExcelDiffMaker.sln -c Release -warnaserror
+
+  publish:
+    needs: [build]
+    # The macOS builds are made on a Mac (Apple silicon), so Apple's codesign can sign them and the arm64 one can be
+    # started there; the rest on Linux.
+    runs-on: ${{ startsWith(matrix.rid, 'osx-') && 'macos-15' || 'ubuntu-24.04' }}  # pinned: ubuntu-latest moves to 26 on 2026-10-19
+    strategy:
+      fail-fast: false
+      matrix:
+        rid:
+          - win-x64
+          - win-arm64
+          - linux-x64
+          - linux-arm64
+          - osx-x64
+          - osx-arm64
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.401' # pinned: 10.0.403 won't download (HTTP 409 from Microsoft, 2026-10-25)
+      - name: Publish ${{ matrix.rid }}
+        run: >
+          dotnet publish ExcelDiffMaker/ExcelDiffMaker.csproj
+          -c Release -r ${{ matrix.rid }} --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:IncludeAllContentForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          -p:DebugType=none
+          -o publish/${{ matrix.rid }}
+      - name: Check it is one program, and that it starts
+        shell: bash
+        run: |
+          cd publish/${{ matrix.rid }}
+          ls -l
+          # Only the program: everything else must be packed inside.
+          [ "$(ls | grep -v -e '^ExcelDiffMaker\(\.exe\)\?$' | wc -l)" -eq 0 ]
+          version="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$GITHUB_WORKSPACE/ExcelDiffMaker/ExcelDiffMaker.csproj")"
+          if [[ "${{ matrix.rid }}" == osx-* ]]; then
+            # Ad hoc signature (there's no Apple developer ID): Apple silicon won't start an unsigned program.
+            codesign --force --sign - ExcelDiffMaker
+            codesign --verify --strict --verbose=2 ExcelDiffMaker
+          fi
+          # The ones this runner can start must print their version.
+          if [[ "${{ matrix.rid }}" == linux-x64 || "${{ matrix.rid }}" == osx-arm64 ]]; then
+            out="$(./ExcelDiffMaker --version)"
+            echo "$out"
+            [[ "$out" == "ExcelDiffMaker $version" ]]
+          fi
+      - name: Package
+        # Windows gets a zip; Linux and macOS a tar.gz, which keeps the executable bit.
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          dir=publish/${{ matrix.rid }}
+          cp LICENSE README.md "$dir/"
+          name="ExcelDiffMaker-${{ matrix.rid }}"
+          cd "$dir"
+          if [[ "${{ matrix.rid }}" == win-* ]]; then
+            zip -9 -r "../../artifacts/$name.zip" .
+          else
+            chmod +x ExcelDiffMaker
+            # COPYFILE_DISABLE: no ._ AppleDouble files for the Mac's extended attributes.
+            COPYFILE_DISABLE=1 tar -czf "../../artifacts/$name.tar.gz" .
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          # Uploaded as-is (no zip around the zip/tar.gz): the artifact is named after the file.
+          path: artifacts/ExcelDiffMaker-${{ matrix.rid }}.*
+          archive: false
+          if-no-files-found: error
+
+  release:
+    needs: publish
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-24.04  # pinned: ubuntu-latest moves to 26 on 2026-10-19
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+          pattern: ExcelDiffMaker-*
+          merge-multiple: true
+          # The builds were uploaded as their own .zip/.tar.gz files: keep them that way.
+          skip-decompress: true
+      - uses: actions/checkout@v7
+        with:
+          path: source
+          sparse-checkout: |
+            packaging/release-install.md
+          sparse-checkout-cone-mode: false
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # Retry GitHub API calls a few times: a transient error must not leave a half-done release.
+          retry() { for i in 1 2 3 4; do "$@" && return 0; echo "attempt $i failed: $*" >&2; sleep $((i * 15)); done; return 1; }
+          notes="Built automatically from ${GITHUB_SHA::7} on main. Unzip or untar, then run ExcelDiffMaker.exe on Windows or ./ExcelDiffMaker on Linux and macOS, from a terminal. The first time, macOS won't run it (it isn't signed with an Apple developer ID): click Allow Anyway in System Settings, Privacy & Security, or run xattr -d com.apple.quarantine ExcelDiffMaker once in the folder you unpacked it to."
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            retry gh release create "$GITHUB_REF_NAME" artifacts/* --title "ExcelDiffMaker $GITHUB_REF_NAME" \
+              --notes-file source/packaging/release-install.md --generate-notes  # how to install, then the changelog
+          elif gh release view latest >/dev/null 2>&1; then
+            # A rolling pre-release of the newest main build, updated in place and never deleted: replace the
+            # files first (the old release stays usable if this fails), then move the tag, then the notes.
+            retry gh release upload latest artifacts/* --clobber
+            retry gh api -X PATCH "repos/$GH_REPO/git/refs/tags/latest" -f sha="$GITHUB_SHA" -F force=true
+            retry gh release edit latest --prerelease --target "$GITHUB_SHA" --title "Latest build (main)" --notes "$notes"
+          else
+            retry gh release create latest artifacts/* --prerelease --target "$GITHUB_SHA" \
+              --title "Latest build (main)" --notes "$notes"
+          fi

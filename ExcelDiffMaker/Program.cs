@@ -6,6 +6,13 @@ public static class Program
 {
     public static int Main(string[] args)
     {
+        if (args is ["--version" or "-v"])
+        {
+            var version = typeof(Program).Assembly.GetName().Version;
+            Console.WriteLine($"ExcelDiffMaker {version?.ToString(3)}");
+            return 0;
+        }
+
         // Validate minimum argument count
         if (args.Length < 4)
         {

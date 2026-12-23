@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- ExcelDiffMaker's icon: a source sheet behind a comparison sheet, whose one new row (amber) is what the tool
+       keeps, with a "+" badge for "only the new rows". On the dark panel the apps share.
+       The source of AppIcon.ico, AppIcon.png and AppIcon.icns: run make-icons.sh after changing it.
+       AppIcon-small.svg is the same picture with fewer lines, for 24 px and under. -->
+  <defs>
+    <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#24283b"/>
+      <stop offset="1" stop-color="#16161e"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#panel)"/>
+  <rect x="8.5" y="8.5" width="239" height="239" rx="51.5" fill="none" stroke="#9ece6a" stroke-opacity="0.55" stroke-width="5"/>
+
+  <!-- the source sheet, behind -->
+  <rect x="30" y="30" width="134" height="126" rx="12" fill="#7a83ad"/>
+  <path d="M30 42 Q30 30 42 30 H152 Q164 30 164 42 V54 H30 Z" fill="#414868"/>
+  <g stroke="#565f89" stroke-width="5">
+    <path d="M30 80 H164 M30 106 H164"/>
+    <path d="M74 54 V156"/>
+  </g>
+
+  <!-- the comparison sheet, in front: a green header, rows, and the new row picked out in amber -->
+  <rect x="66" y="70" width="160" height="152" rx="12" fill="#e9f3e0"/>
+  <path d="M66 82 Q66 70 78 70 H214 Q226 70 226 82 V98 H66 Z" fill="#2f8a4c"/>
+  <rect x="66" y="128" width="160" height="30" fill="#e0af68"/>
+  <g stroke="#3f9a5a" stroke-width="6">
+    <path d="M66 128 H226 M66 158 H226 M66 188 H226"/>
+    <path d="M118 98 V222 M172 98 V222"/>
+  </g>
+  <rect x="66" y="70" width="160" height="152" rx="12" fill="none" stroke="#2f8a4c" stroke-width="6"/>
+
+  <!-- the badge: only the new rows -->
+  <circle cx="74" cy="196" r="38" fill="#e0af68" stroke="#1a1b26" stroke-width="8"/>
+  <path d="M74 176 V216 M54 196 H94" stroke="#1a1b26" stroke-width="12" stroke-linecap="round"/>
+</svg>

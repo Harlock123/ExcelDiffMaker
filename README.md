@@ -1,5 +1,7 @@
 # ExcelDiffMaker
 
+<img src="ExcelDiffMaker/Assets/AppIcon.png" width="96" alt="ExcelDiffMaker icon: a comparison sheet in front of a source sheet, its new row picked out">
+
 A .NET 9 console application that compares two Excel documents and produces an output file containing only the new or changed rows from the comparison document.
 
 ## Features
@@ -11,15 +13,35 @@ A .NET 9 console application that compares two Excel documents and produces an o
 - **Formula support** — Copies formulas as-is and uses cached values for comparison
 - **Handles mixed data types** — Strings, numbers, dates, booleans, and empty cells are all compared correctly
 
-## Requirements
+## Download
 
-- [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0)
+Builds for Windows, macOS and Linux (x64 and Arm64 each) are on the repository's
+[Releases](https://github.com/Harlock123/ExcelDiffMaker/releases) page: `latest` is the newest build of main, and
+each `v*` tag is a release. Each download is one self-contained program (no .NET install needed). It's a console
+program: run it from a terminal or command prompt.
 
-## Build
+- **Windows:** unzip `ExcelDiffMaker-win-x64.zip` (or `-win-arm64`) and run `ExcelDiffMaker.exe`.
+- **macOS:** `tar -xzf ExcelDiffMaker-osx-arm64.tar.gz` (Apple silicon; `-osx-x64` for Intel) and run
+  `./ExcelDiffMaker`. The first time, macOS won't run it because it isn't signed with an Apple developer ID: open
+  **System Settings › Privacy & Security**, click **Allow Anyway** next to ExcelDiffMaker, and run it again. If
+  that option doesn't appear, run `xattr -d com.apple.quarantine ExcelDiffMaker` once in the folder you unpacked
+  it to.
+- **Linux:** `tar -xzf ExcelDiffMaker-linux-x64.tar.gz` (or `-linux-arm64`) and run `./ExcelDiffMaker`.
+
+`ExcelDiffMaker --version` (or `-v`) prints the version.
+
+## Building
+
+Needs the [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0) or newer.
 
 ```bash
-dotnet build
+dotnet build -c Release -warnaserror
+dotnet publish ExcelDiffMaker/ExcelDiffMaker.csproj -c Release -r linux-x64 --self-contained true \
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:IncludeAllContentForSelfExtract=true
 ```
+
+The version is `<Version>` in `ExcelDiffMaker/ExcelDiffMaker.csproj`. CI (`.github/workflows/build.yml`) builds
+every push, refreshes the `latest` pre-release from main, and makes a release on `v*` tags.
 
 ## Usage
 
@@ -63,6 +85,12 @@ ExcelDiffMaker "source.xlsx" "comparison.xlsx" "output.xlsx" 5 "Data" "Records"
 3. **Missing source tabs** — If a diff tab exists in the comparison document but not in the source, all data rows are copied to the output.
 
 4. **Tab order** — The output document preserves the tab order from the comparison document.
+
+## The icon
+
+`ExcelDiffMaker/Assets/AppIcon.svg` (and `AppIcon-small.svg`, drawn on a pixel grid for 16–24 px) is the source;
+run `ExcelDiffMaker/Assets/make-icons.sh` after changing either, and commit the `AppIcon.ico`, `AppIcon.png` and
+`AppIcon.icns` it writes. The `.ico` is embedded in the Windows `.exe` (`ApplicationIcon`).
 
 ## License
 

@@ -12,7 +12,7 @@ It uses ClosedXML (0.105.0) and runs anywhere .NET 9 does.
 ## Commands
 
 ```bash
-dotnet build ExcelDiffMaker.sln
+dotnet build ExcelDiffMaker.sln -c Release -warnaserror
 dotnet run --project ExcelDiffMaker -- <source> <comparison> <output> <startRow> [tab1] [tab2] ...
 ```
 
@@ -22,6 +22,8 @@ There are no tests yet. With fewer than four arguments the tool prints its usage
 
 - `ExcelDiffMaker.sln`: the solution, with one project.
 - `ExcelDiffMaker/ExcelDiffMaker.csproj`: `net9.0` executable, nullable and implicit usings on.
+- `ExcelDiffMaker/Assets/`: the icon (`AppIcon.svg`, `AppIcon-small.svg`, `make-icons.sh` and what it renders).
+- `.github/workflows/build.yml`: CI; `packaging/release-install.md` starts each tagged release's notes.
 - `ExcelDiffMaker/Program.cs`: the whole program.
   - `Main` checks the arguments and the input files, and creates the output folder if needed.
   - `ProcessWorkbooks` walks the comparison workbook's tabs in order and picks diff or copy for each.
@@ -38,6 +40,14 @@ There are no tests yet. With fewer than four arguments the tool prints its usage
   from it, never from the source.
 - **Diff tab names are case-insensitive** (`StringComparer.OrdinalIgnoreCase`). A diff tab missing from the source
   copies all its data rows; one missing from the comparison only prints a warning.
+- **`--version` / `-v`** prints `ExcelDiffMaker <version>` and exits 0, before any other argument check. The version
+  is `<Version>` in the csproj, the only place it is set.
+- **The icon.** Edit `Assets/AppIcon.svg` (and `AppIcon-small.svg` for 16–24 px), then run `Assets/make-icons.sh`
+  and commit the `.ico`, `.png` and `.icns` it writes. Never edit those three by hand. `ApplicationIcon` embeds the
+  `.ico` in the Windows `.exe`.
+- **One self-extracting file.** Each download is a single self-contained program (`PublishSingleFile`,
+  `IncludeNativeLibrariesForSelfExtract`, `IncludeAllContentForSelfExtract`). Don't read files from
+  `AppContext.BaseDirectory`: in that mode it is the temporary unpack folder.
 - **Exit codes.** `Main` returns 1 on bad arguments, missing files or any exception, and 0 on success. Keep errors
   on `Console.Error`.
 
